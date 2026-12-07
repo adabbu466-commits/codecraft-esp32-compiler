@@ -1,27 +1,54 @@
 
+import base64
+import glob
+import os
+import shutil
+import subprocess
+import tempfile
+import time
+
 from flask import Flask, request, jsonify
 
 app = Flask(__name__)
+
+app.config["MAX_CONTENT_LENGTH"] = 60 * 1024
+
+MAX_CODE_SIZE = 50_000
+COMPILE_TIMEOUT = 180
+
+# Provisional target: Generic ESP32 Dev Module
+ESP32_FQBN = "esp32:esp32:esp32"
+
 
 @app.route("/", methods=["GET"])
 def home():
     return jsonify({
         "app": "CodeCraft ESP32 Cloud Compiler",
         "status": "online",
-        "version": "1.0"
+        "version": "2.0"
     })
+
 
 @app.route("/health", methods=["GET"])
 def health():
+    compiler = shutil.which("arduino-cli")
+
     return jsonify({
-        "status": "healthy",
-        "compiler": "not_configured"
-    })
+        "status": "healthy" if compiler else "unavailable",
+        "compiler": "ready" if compiler else "not installed"
+    }), 200 if compiler else 503
+
 
 @app.route("/compile", methods=["POST"])
 def compile_code():
 
-    data = request.get_json(silent=True) or {}
+    data = request.get_json(silent=True)
+
+    if not isinstance(data, dict):
+        return jsonify({
+            "success": False,
+            "error": "Invalid JSON request"
+        }), 400
 
     code = data.get("code", "")
     board = data.get("board", "esp32")
@@ -32,23 +59,145 @@ def compile_code():
             "error": "Source code is empty"
         }), 400
 
+    if len(code.encode("utf-8")) > MAX_CODE_SIZE:
+        return jsonify({
+            "success": False,
+            "error": "Code size limit exceeded"
+        }), 413
+
     if board != "esp32":
         return jsonify({
             "success": False,
             "error": "Unsupported board"
         }), 400
 
-    if len(code) > 100000:
+    if not shutil.which("arduino-cli"):
         return jsonify({
             "success": False,
-            "error": "Code size limit exceeded"
-        }), 413
+            "error": "Arduino CLI is not installed"
+        }), 503
 
+    started = time.time()
+
+    try:
+        with tempfile.TemporaryDirectory(
+            prefix="codecraft_"
+        ) as workdir:
+
+            sketch_dir = os.path.join(
+                workdir,
+                "CodeCraft"
+            )
+
+            output_dir = os.path.join(
+                workdir,
+                "build"
+            )
+
+            os.makedirs(sketch_dir)
+            os.makedirs(output_dir)
+
+            sketch_file = os.path.join(
+                sketch_dir,
+                "CodeCraft.ino"
+            )
+
+            with open(
+                sketch_file,
+                "w",
+                encoding="utf-8"
+            ) as file:
+                file.write(code)
+
+            command = [
+                "arduino-cli",
+                "compile",
+                "--fqbn",
+                ESP32_FQBN,
+                "--output-dir",
+                output_dir,
+                sketch_dir
+            ]
+
+            result = subprocess.run(
+                command,
+                capture_output=True,
+                text=True,
+                timeout=COMPILE_TIMEOUT,
+                check=False,
+                shell=False
+            )
+
+            logs = (
+                result.stdout + "\n" + result.stderr
+            ).strip()
+
+            if result.returncode != 0:
+                return jsonify({
+                    "success": False,
+                    "status": "compile_failed",
+                    "logs": logs[-12000:]
+                }), 422
+
+            firmware_files = glob.glob(
+                os.path.join(output_dir, "*.bin")
+            )
+
+            if not firmware_files:
+                return jsonify({
+                    "success": False,
+                    "status": "firmware_missing",
+                    "logs": logs[-12000:]
+                }), 500
+
+            firmware_path = next(
+                (
+                    path for path in firmware_files
+                    if path.endswith(".ino.bin")
+                ),
+                firmware_files[0]
+            )
+
+            with open(firmware_path, "rb") as file:
+                firmware = base64.b64encode(
+                    file.read()
+                ).decode("ascii")
+
+            return jsonify({
+                "success": True,
+                "status": "build_success",
+                "firmware_name": "CodeCraft.bin",
+                "firmware_base64": firmware,
+                "build_time_seconds": round(
+                    time.time() - started,
+                    2
+                ),
+                "logs": logs[-12000:]
+            })
+
+    except subprocess.TimeoutExpired:
+        return jsonify({
+            "success": False,
+            "status": "timeout",
+            "error": "Compilation exceeded time limit"
+        }), 408
+
+    except Exception as error:
+        app.logger.exception("Compilation error")
+
+        return jsonify({
+            "success": False,
+            "status": "server_error",
+            "error": "Compilation service failed"
+        }), 500
+
+
+@app.errorhandler(413)
+def request_too_large(error):
     return jsonify({
         "success": False,
-        "status": "compiler_not_configured",
-        "message": "ESP32 compiler will be connected in the next stage."
-    }), 501
+        "error": "Request is too large"
+    }), 413
 
 
 if __name__ == "__main__":
