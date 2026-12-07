@@ -1,3 +1,4 @@
+
 name: CodeCraft ESP32 Compiler Build
 
 on:
@@ -19,9 +20,7 @@ jobs:
 
       - name: Build CodeCraft Docker image
         run: |
-          docker build \
-            --tag codecraft-esp32-compiler:test \
-            .
+          docker build --tag codecraft-esp32-compiler:test .
 
       - name: Check Arduino CLI
         run: |
@@ -30,11 +29,47 @@ jobs:
             codecraft-esp32-compiler:test \
             version
 
-      - name: Check ESP32 board core
+      - name: Check ESP32 core
         run: |
           docker run --rm \
             --entrypoint arduino-cli \
             codecraft-esp32-compiler:test \
-            core list \
-            --config-dir /opt/arduino
-            
+            --config-dir /opt/arduino \
+            core list
+
+      - name: Create test sketch
+        run: |
+          mkdir -p sample/Blink
+          cat > sample/Blink/Blink.ino <<'EOF'
+          void setup() {
+            pinMode(2, OUTPUT);
+          }
+
+          void loop() {
+            digitalWrite(2, HIGH);
+            delay(500);
+            digitalWrite(2, LOW);
+            delay(500);
+          }
+          EOF
+
+      - name: Compile ESP32 test sketch
+        run: |
+          mkdir -p build
+
+          docker run --rm \
+            -v "$PWD/sample:/src" \
+            -v "$PWD/build:/out" \
+            --entrypoint arduino-cli \
+            codecraft-esp32-compiler:test \
+            --config-dir /opt/arduino \
+            compile \
+            --fqbn esp32:esp32:esp32 \
+            --output-dir /out \
+            /src/Blink
+
+      - name: Verify firmware
+        run: |
+          ls -lh build/
+          test -f build/Blink.ino.bin
+          echo "ESP32 firmware compilation successful!"
