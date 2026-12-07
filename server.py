@@ -1,6 +1,7 @@
 
 import base64
 import glob
+import hmac
 import os
 import shutil
 import subprocess
@@ -16,8 +17,8 @@ app.config["MAX_CONTENT_LENGTH"] = 60 * 1024
 MAX_CODE_SIZE = 50_000
 COMPILE_TIMEOUT = 180
 
-# Provisional target: Generic ESP32 Dev Module
 ESP32_FQBN = "esp32:esp32:esp32"
+ARDUINO_CONFIG_DIR = "/opt/arduino"
 
 
 @app.route("/", methods=["GET"])
@@ -25,7 +26,7 @@ def home():
     return jsonify({
         "app": "CodeCraft ESP32 Cloud Compiler",
         "status": "online",
-        "version": "2.0"
+        "version": "2.1"
     })
 
 
@@ -39,8 +40,34 @@ def health():
     }), 200 if compiler else 503
 
 
+def check_api_key():
+    expected_key = os.environ.get("CODECRAFT_API_KEY", "")
+    provided_key = request.headers.get(
+        "Authorization", ""
+    )
+
+    if not expected_key:
+        return False, "API key is not configured"
+
+    expected_header = "Bearer " + expected_key
+
+    return (
+        hmac.compare_digest(provided_key, expected_header),
+        "Unauthorized"
+    )
+
+
 @app.route("/compile", methods=["POST"])
 def compile_code():
+
+    authorized, auth_error = check_api_key()
+
+    if not authorized:
+        status_code = 503 if auth_error == "API key is not configured" else 401
+        return jsonify({
+            "success": False,
+            "error": auth_error
+        }), status_code
 
     data = request.get_json(silent=True)
 
@@ -84,15 +111,8 @@ def compile_code():
             prefix="codecraft_"
         ) as workdir:
 
-            sketch_dir = os.path.join(
-                workdir,
-                "CodeCraft"
-            )
-
-            output_dir = os.path.join(
-                workdir,
-                "build"
-            )
+            sketch_dir = os.path.join(workdir, "CodeCraft")
+            output_dir = os.path.join(workdir, "build")
 
             os.makedirs(sketch_dir)
             os.makedirs(output_dir)
@@ -111,6 +131,8 @@ def compile_code():
 
             command = [
                 "arduino-cli",
+                "--config-dir",
+                ARDUINO_CONFIG_DIR,
                 "compile",
                 "--fqbn",
                 ESP32_FQBN,
@@ -182,7 +204,7 @@ def compile_code():
             "error": "Compilation exceeded time limit"
         }), 408
 
-    except Exception as error:
+    except Exception:
         app.logger.exception("Compilation error")
 
         return jsonify({
