@@ -15,7 +15,7 @@ app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 60 * 1024
 
 MAX_CODE_SIZE = 50_000
-COMPILE_TIMEOUT = 180
+COMPILE_TIMEOUT = 300
 
 ESP32_FQBN = "esp32:esp32:esp32"
 ARDUINO_CONFIG_DIR = "/opt/arduino"
@@ -26,7 +26,7 @@ def home():
     return jsonify({
         "app": "CodeCraft ESP32 Cloud Compiler",
         "status": "online",
-        "version": "2.1"
+        "version": "2.2"
     })
 
 
@@ -42,9 +42,7 @@ def health():
 
 def check_api_key():
     expected_key = os.environ.get("CODECRAFT_API_KEY", "")
-    provided_key = request.headers.get(
-        "Authorization", ""
-    )
+    provided_key = request.headers.get("Authorization", "")
 
     if not expected_key:
         return False, "API key is not configured"
@@ -63,7 +61,11 @@ def compile_code():
     authorized, auth_error = check_api_key()
 
     if not authorized:
-        status_code = 503 if auth_error == "API key is not configured" else 401
+        status_code = (
+            503 if auth_error == "API key is not configured"
+            else 401
+        )
+
         return jsonify({
             "success": False,
             "error": auth_error
@@ -98,7 +100,9 @@ def compile_code():
             "error": "Unsupported board"
         }), 400
 
-    if not shutil.which("arduino-cli"):
+    arduino_cli = shutil.which("arduino-cli")
+
+    if not arduino_cli:
         return jsonify({
             "success": False,
             "error": "Arduino CLI is not installed"
@@ -114,8 +118,8 @@ def compile_code():
             sketch_dir = os.path.join(workdir, "CodeCraft")
             output_dir = os.path.join(workdir, "build")
 
-            os.makedirs(sketch_dir)
-            os.makedirs(output_dir)
+            os.makedirs(sketch_dir, exist_ok=True)
+            os.makedirs(output_dir, exist_ok=True)
 
             sketch_file = os.path.join(
                 sketch_dir,
@@ -130,7 +134,7 @@ def compile_code():
                 file.write(code)
 
             command = [
-                "arduino-cli",
+                arduino_cli,
                 "--config-dir",
                 ARDUINO_CONFIG_DIR,
                 "compile",
@@ -151,13 +155,16 @@ def compile_code():
             )
 
             logs = (
-                result.stdout + "\n" + result.stderr
+                (result.stdout or "") +
+                "\n" +
+                (result.stderr or "")
             ).strip()
 
             if result.returncode != 0:
                 return jsonify({
                     "success": False,
                     "status": "compile_failed",
+                    "error": "ESP32 compilation failed",
                     "logs": logs[-12000:]
                 }), 422
 
@@ -169,6 +176,7 @@ def compile_code():
                 return jsonify({
                     "success": False,
                     "status": "firmware_missing",
+                    "error": "Compiler did not generate firmware",
                     "logs": logs[-12000:]
                 }), 500
 
@@ -195,13 +203,16 @@ def compile_code():
                     2
                 ),
                 "logs": logs[-12000:]
-            })
+            }), 200
 
     except subprocess.TimeoutExpired:
+        app.logger.exception("ESP32 compilation timed out")
+
         return jsonify({
             "success": False,
             "status": "timeout",
-            "error": "Compilation exceeded time limit"
+            "error": "Compilation exceeded 300 seconds",
+            "logs": "ESP32 compiler timed out. Check Render resources and compiler installation."
         }), 408
 
     except Exception:
@@ -225,5 +236,5 @@ def request_too_large(error):
 if __name__ == "__main__":
     app.run(
         host="0.0.0.0",
-        port=8080
+        port=int(os.environ.get("PORT", 8080))
     )
