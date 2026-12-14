@@ -1,0 +1,89 @@
+
+name: CodeCraft ESP32 Cloud Compiler
+
+on:
+  workflow_dispatch:
+    inputs:
+      sketch:
+        description: "Arduino ESP32 source code"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  compile:
+    name: Compile ESP32 Firmware
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y curl python3
+
+      - name: Install Arduino CLI
+        run: |
+          curl -fsSL https://raw.githubusercontent.com/arduino/arduino-cli/master/install.sh \
+            | BINDIR="$HOME/.local/bin" sh
+
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Configure Arduino CLI
+        run: |
+          mkdir -p "$HOME/.arduino15"
+
+          arduino-cli config init \
+            --config-dir "$HOME/.arduino15"
+
+      - name: Install ESP32 platform
+        run: |
+          arduino-cli \
+            --config-dir "$HOME/.arduino15" \
+            core update-index \
+            --additional-urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
+
+          arduino-cli \
+            --config-dir "$HOME/.arduino15" \
+            core install esp32:esp32 \
+            --additional-urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
+
+      - name: Prepare sketch
+        env:
+          SKETCH: ${{ inputs.sketch }}
+        run: |
+          mkdir -p CodeCraft build
+          printf '%s' "$SKETCH" > CodeCraft/CodeCraft.ino
+
+      - name: Compile ESP32
+        run: |
+          set -o pipefail
+
+          arduino-cli \
+            --config-dir "$HOME/.arduino15" \
+            compile \
+            --fqbn esp32:esp32:esp32 \
+            --output-dir build \
+            --verbose \
+            CodeCraft 2>&1 | tee build.log
+
+          if ! find build -maxdepth 1 -name '*.ino.bin' | grep -q .; then
+            echo "ERROR: Application firmware not found"
+            exit 1
+          fi
+
+      - name: Upload firmware and build logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: CodeCraft-ESP32-Build
+          path: |
+            build/
+            build.log
+          if-no-files-found: warn
+          retention-days: 1
