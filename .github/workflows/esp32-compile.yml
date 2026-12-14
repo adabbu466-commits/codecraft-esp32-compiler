@@ -28,27 +28,36 @@ jobs:
           sudo apt-get install -y curl python3
 
       - name: Install Arduino CLI
+        shell: bash
         run: |
+          set -e
+
+          mkdir -p "$HOME/.local/bin"
+
           curl -fsSL https://raw.githubusercontent.com/arduino/arduino-cli/master/install.sh \
             | BINDIR="$HOME/.local/bin" sh
 
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
+          "$HOME/.local/bin/arduino-cli" version
+
       - name: Configure Arduino CLI
         run: |
           mkdir -p "$HOME/.arduino15"
 
-          arduino-cli config init \
+          "$HOME/.local/bin/arduino-cli" config init \
             --config-dir "$HOME/.arduino15"
 
       - name: Install ESP32 platform
         run: |
-          arduino-cli \
+          set -e
+
+          "$HOME/.local/bin/arduino-cli" \
             --config-dir "$HOME/.arduino15" \
             core update-index \
             --additional-urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
 
-          arduino-cli \
+          "$HOME/.local/bin/arduino-cli" \
             --config-dir "$HOME/.arduino15" \
             core install esp32:esp32 \
             --additional-urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
@@ -57,14 +66,20 @@ jobs:
         env:
           SKETCH: ${{ inputs.sketch }}
         run: |
+          set -e
+
           mkdir -p CodeCraft build
+
           printf '%s' "$SKETCH" > CodeCraft/CodeCraft.ino
 
+          test -s CodeCraft/CodeCraft.ino
+
       - name: Compile ESP32
+        shell: bash
         run: |
           set -o pipefail
 
-          arduino-cli \
+          "$HOME/.local/bin/arduino-cli" \
             --config-dir "$HOME/.arduino15" \
             compile \
             --fqbn esp32:esp32:esp32 \
@@ -76,6 +91,9 @@ jobs:
             echo "ERROR: Application firmware not found"
             exit 1
           fi
+
+          echo "ESP32 compilation successful!"
+          ls -lh build/
 
       - name: Upload firmware and build logs
         if: always()
