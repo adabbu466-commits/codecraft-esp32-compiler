@@ -171,6 +171,34 @@ def collect_flash_files(output_dir):
             "format": "merged"
         }
 
+    # Fallback: Arduino CLI can emit a complete merged image without a
+    # flasher_args.json manifest. It contains bootloader, partitions and app
+    # at their final offsets, so it is flashed as one image from address 0x0.
+    merged_paths = glob.glob(
+        os.path.join(output_root, "**", "*.merged.bin"),
+        recursive=True
+    )
+    for merged_path in merged_paths:
+        candidate = os.path.realpath(merged_path)
+        try:
+            inside_output = os.path.commonpath([output_root, candidate]) == output_root
+        except ValueError:
+            inside_output = False
+        if not inside_output or not os.path.isfile(candidate):
+            continue
+        with open(candidate, "rb") as file:
+            binary = file.read()
+        if binary:
+            return [{
+                "address": "0x0",
+                "name": os.path.basename(candidate),
+                "size_bytes": len(binary),
+                "firmware_base64": base64.b64encode(binary).decode("ascii")
+            }], {
+                "extra_esptool_args": {"chip": "esp32"},
+                "format": "merged"
+            }
+
     return [], None
 
 
@@ -281,7 +309,7 @@ def compile_code():
             app_firmware = next(
                 (
                     item for item in firmware_files
-                    if item["name"].endswith(".ino.bin") or item["name"].endswith(".merged.bin")
+                    if item["name"].endswith(".ino.bin") or item["name"].endswith(".merged.bin") or item["name"].endswith(".merged.bin")
                 ),
                 None
             )
