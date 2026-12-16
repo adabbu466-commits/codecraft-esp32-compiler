@@ -140,6 +140,37 @@ def collect_flash_files(output_dir):
                 pass
             return firmware_files, manifest
 
+    # Arduino CLI may emit a complete merged image without flasher_args.json.
+    # The merged image includes bootloader, partition table and app at final offsets.
+    merged_paths = glob.glob(
+        os.path.join(output_root, "**", "*.merged.bin"),
+        recursive=True
+    )
+    for merged_path in merged_paths:
+        candidate = os.path.realpath(merged_path)
+        try:
+            inside_output = os.path.commonpath([output_root, candidate]) == output_root
+        except ValueError:
+            inside_output = False
+
+        if not inside_output or not os.path.isfile(candidate):
+            continue
+
+        with open(candidate, "rb") as file:
+            binary = file.read()
+        if not binary:
+            continue
+
+        return [{
+            "address": "0x0",
+            "name": os.path.basename(candidate),
+            "size_bytes": len(binary),
+            "firmware_base64": base64.b64encode(binary).decode("ascii")
+        }], {
+            "extra_esptool_args": {"chip": "esp32"},
+            "format": "merged"
+        }
+
     return [], None
 
 
@@ -250,7 +281,7 @@ def compile_code():
             app_firmware = next(
                 (
                     item for item in firmware_files
-                    if item["name"].endswith(".ino.bin")
+                    if item["name"].endswith(".ino.bin") or item["name"].endswith(".merged.bin")
                 ),
                 None
             )
@@ -273,7 +304,8 @@ def compile_code():
                     "chip": manifest.get(
                         "extra_esptool_args", {}
                     ).get("chip", "esp32"),
-                    "file_count": len(firmware_files)
+                    "file_count": len(firmware_files),
+                    "format": manifest.get("format", "flash_manifest")
                 },
                 "build_time_seconds": round(time.time() - started, 2),
                 "logs": logs[-12000:]
