@@ -80,7 +80,9 @@ jobs:
             cat "$manifest"
           done < <(find build -type f -name 'flasher_args.json' -print)
           echo "Firmware binaries:"
-          find build -type f \\( -name '*.bin' -o -name '*.elf' \\) -printf '%P (%s bytes)\\n' | sort
+          find build -type f -name '*.bin' -print | sort
+          echo "ELF files:"
+          find build -type f -name '*.elf' -print | sort
 
       - name: Test compiler HTTP API and firmware package
         run: |
