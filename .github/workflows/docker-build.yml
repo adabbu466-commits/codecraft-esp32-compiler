@@ -93,6 +93,7 @@ jobs:
           python3 - <<'PY'
           import json
           import urllib.request
+          import urllib.error
 
           sketch = """void setup() {
             pinMode(2, OUTPUT);
@@ -115,8 +116,14 @@ jobs:
               method="POST"
           )
 
-          with urllib.request.urlopen(request, timeout=360) as response:
-              result = json.load(response)
+          try:
+              with urllib.request.urlopen(request, timeout=360) as response:
+                  result = json.load(response)
+          except urllib.error.HTTPError as error:
+              body = error.read().decode("utf-8", errors="replace")
+              print("Compiler API returned HTTP", error.code)
+              print("Compiler API response body:", body)
+              raise
 
           assert result.get("success") is True, result
           files = result.get("firmware_files")
