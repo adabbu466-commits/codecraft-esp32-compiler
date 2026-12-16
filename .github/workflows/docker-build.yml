@@ -68,6 +68,69 @@ jobs:
             --output-dir /out \
             /src/Blink
 
+
+      - name: Test compiler HTTP API and firmware package
+        run: |
+          set -euo pipefail
+          docker run -d --name codecraft-api-test \
+            -p 8080:8080 \
+            -e CODECRAFT_API_KEY=ci-test-key \
+            codecraft-esp32-compiler:test
+
+          cleanup() {
+            docker logs codecraft-api-test || true
+            docker rm -f codecraft-api-test || true
+          }
+          trap cleanup EXIT
+
+          for attempt in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8080/health >/tmp/codecraft-health.json; then
+              break
+            fi
+            sleep 2
+          done
+
+          python3 - <<'PY'
+          import json
+          import urllib.request
+
+          sketch = """void setup() {
+            pinMode(2, OUTPUT);
+          }
+          void loop() {
+            digitalWrite(2, HIGH);
+            delay(500);
+            digitalWrite(2, LOW);
+            delay(500);
+          }
+          """
+
+          request = urllib.request.Request(
+              "http://127.0.0.1:8080/compile",
+              data=json.dumps({"code": sketch, "board": "esp32"}).encode(),
+              headers={
+                  "Content-Type": "application/json",
+                  "Authorization": "Bearer ci-test-key"
+              },
+              method="POST"
+          )
+
+          with urllib.request.urlopen(request, timeout=360) as response:
+              result = json.load(response)
+
+          assert result.get("success") is True, result
+          files = result.get("firmware_files")
+          assert isinstance(files, list) and files, result
+          assert any(item.get("name", "").endswith(".ino.bin") for item in files), result
+          for item in files:
+              assert item.get("address"), item
+              assert item.get("size_bytes", 0) > 0, item
+              assert item.get("firmware_base64"), item
+
+          print("Compiler API integration test passed.")
+          print("Firmware files returned:", len(files))
+          PY
+
       - name: Verify firmware
         run: |
           ls -lh build/
