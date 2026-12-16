@@ -69,6 +69,19 @@ jobs:
             /src/Blink
 
 
+      - name: Inspect Arduino CLI output and flash manifest
+        run: |
+          echo "Generated files:"
+          find build -type f -printf '%P (%s bytes)\\n' | sort
+          echo "Flash manifests:"
+          find build -type f -name 'flasher_args.json' -print
+          while IFS= read -r manifest; do
+            echo "--- $manifest ---"
+            cat "$manifest"
+          done < <(find build -type f -name 'flasher_args.json' -print)
+          echo "Firmware binaries:"
+          find build -type f \\( -name '*.bin' -o -name '*.elf' \\) -printf '%P (%s bytes)\\n' | sort
+
       - name: Test compiler HTTP API and firmware package
         run: |
           set -euo pipefail
