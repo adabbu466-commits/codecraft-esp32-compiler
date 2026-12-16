@@ -141,7 +141,12 @@ jobs:
           assert result.get("success") is True, result
           files = result.get("firmware_files")
           assert isinstance(files, list) and files, result
-          assert any(item.get("name", "").endswith(".ino.bin") for item in files), result
+          assert any(
+    item.get("name", "").endswith((".ino.bin", ".merged.bin"))
+    for item in files
+), result
+if any(item.get("name", "").endswith(".merged.bin") for item in files):
+    assert any(item.get("address") == "0x0" for item in files), result
           for item in files:
               assert item.get("address"), item
               assert item.get("size_bytes", 0) > 0, item
