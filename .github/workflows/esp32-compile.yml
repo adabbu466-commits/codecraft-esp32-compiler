@@ -1,11 +1,16 @@
 
 name: CodeCraft ESP32 Cloud Compiler
+run-name: CodeCraft ESP32 Build - ${{ inputs.request_id }}
 
 on:
   workflow_dispatch:
     inputs:
       sketch:
         description: "Arduino ESP32 source code"
+        required: true
+        type: string
+      request_id:
+        description: "Unique CodeCraft build request ID"
         required: true
         type: string
 
