@@ -1,0 +1,126 @@
+{
+  "schema_version": 1,
+  "description": "CodeCraft expandable Arduino CLI board registry",
+  "boards": [
+    {
+      "id": "arduino_uno",
+      "name": "Arduino Uno",
+      "family": "arduino_avr",
+      "platform": "arduino:avr",
+      "fqbn": "arduino:avr:uno",
+      "package_index": ""
+    },
+    {
+      "id": "arduino_nano",
+      "name": "Arduino Nano (classic)",
+      "family": "arduino_avr",
+      "platform": "arduino:avr",
+      "fqbn": "arduino:avr:nano",
+      "package_index": ""
+    },
+    {
+      "id": "arduino_mega",
+      "name": "Arduino Mega 2560",
+      "family": "arduino_avr",
+      "platform": "arduino:avr",
+      "fqbn": "arduino:avr:mega",
+      "package_index": ""
+    },
+    {
+      "id": "arduino_leonardo",
+      "name": "Arduino Leonardo",
+      "family": "arduino_avr",
+      "platform": "arduino:avr",
+      "fqbn": "arduino:avr:leonardo",
+      "package_index": ""
+    },
+    {
+      "id": "arduino_micro",
+      "name": "Arduino Micro",
+      "family": "arduino_avr",
+      "platform": "arduino:avr",
+      "fqbn": "arduino:avr:micro",
+      "package_index": ""
+    },
+    {
+      "id": "esp32_devkit",
+      "name": "ESP32 DevKit V1",
+      "family": "esp32",
+      "platform": "esp32:esp32",
+      "fqbn": "esp32:esp32:esp32",
+      "package_index": "https://espressif.github.io/arduino-esp32/package_esp32_index.json"
+    },
+    {
+      "id": "esp32_s3",
+      "name": "ESP32-S3",
+      "family": "esp32",
+      "platform": "esp32:esp32",
+      "fqbn": "esp32:esp32:esp32s3",
+      "package_index": "https://espressif.github.io/arduino-esp32/package_esp32_index.json"
+    },
+    {
+      "id": "esp32_c3",
+      "name": "ESP32-C3",
+      "family": "esp32",
+      "platform": "esp32:esp32",
+      "fqbn": "esp32:esp32:esp32c3",
+      "package_index": "https://espressif.github.io/arduino-esp32/package_esp32_index.json"
+    },
+    {
+      "id": "esp32_c6",
+      "name": "ESP32-C6",
+      "family": "esp32",
+      "platform": "esp32:esp32",
+      "fqbn": "esp32:esp32:esp32c6",
+      "package_index": "https://espressif.github.io/arduino-esp32/package_esp32_index.json"
+    },
+    {
+      "id": "esp8266_nodemcu",
+      "name": "ESP8266 NodeMCU",
+      "family": "esp8266",
+      "platform": "esp8266:esp8266",
+      "fqbn": "esp8266:esp8266:nodemcuv2",
+      "package_index": "https://arduino.esp8266.com/stable/package_esp8266com_index.json"
+    },
+    {
+      "id": "esp8266_d1_mini",
+      "name": "Wemos D1 Mini",
+      "family": "esp8266",
+      "platform": "esp8266:esp8266",
+      "fqbn": "esp8266:esp8266:d1_mini",
+      "package_index": "https://arduino.esp8266.com/stable/package_esp8266com_index.json"
+    },
+    {
+      "id": "rp2040_pico",
+      "name": "Raspberry Pi Pico",
+      "family": "rp2040",
+      "platform": "rp2040:rp2040",
+      "fqbn": "rp2040:rp2040:rpipico",
+      "package_index": "https://github.com/earlephilhower/arduino-pico/releases/download/global/package_rp2040_index.json"
+    },
+    {
+      "id": "rp2040_pico_w",
+      "name": "Raspberry Pi Pico W",
+      "family": "rp2040",
+      "platform": "rp2040:rp2040",
+      "fqbn": "rp2040:rp2040:rpipicow",
+      "package_index": "https://github.com/earlephilhower/arduino-pico/releases/download/global/package_rp2040_index.json"
+    },
+    {
+      "id": "stm32_bluepill",
+      "name": "STM32 Blue Pill F103C8",
+      "family": "stm32",
+      "platform": "STMicroelectronics:stm32",
+      "fqbn": "STMicroelectronics:stm32:GenF1:pnum=BLUEPILL_F103C8",
+      "package_index": "https://github.com/stm32duino/BoardManagerFiles/raw/main/package_stmicroelectronics_index.json"
+    },
+    {
+      "id": "stm32_nucleo_f401re",
+      "name": "STM32 Nucleo F401RE",
+      "family": "stm32",
+      "platform": "STMicroelectronics:stm32",
+      "fqbn": "STMicroelectronics:stm32:Nucleo_64:pnum=NUCLEO_F401RE",
+      "package_index": "https://github.com/stm32duino/BoardManagerFiles/raw/main/package_stmicroelectronics_index.json"
+    }
+  ]
+}
