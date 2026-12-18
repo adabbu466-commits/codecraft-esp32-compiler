@@ -1,0 +1,26 @@
+name: Validate CodeCraft Multi-Board Configuration
+on:
+  push:
+    paths:
+      - 'config/boards.json'
+      - 'cloudflare/worker.js'
+      - '.github/workflows/multi-board-compile.yml'
+      - '.github/workflows/validate-multi-board.yml'
+  pull_request:
+    paths:
+      - 'config/boards.json'
+      - 'cloudflare/worker.js'
+      - '.github/workflows/multi-board-compile.yml'
+      - '.github/workflows/validate-multi-board.yml'
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate board registry JSON
+        run: node -e "const r=require('./config/boards.json'); if(!Array.isArray(r.boards)||r.boards.length<1) process.exit(1); const ids=r.boards.map(b=>b.id); if(new Set(ids).size!==ids.length) process.exit(1); for(const b of r.boards){if(!b.id||!b.fqbn||!b.platform||!b.family) process.exit(1)} console.log('Validated '+r.boards.length+' board targets')"
+      - name: Check Worker JavaScript syntax
+        run: node --check cloudflare/worker.js
