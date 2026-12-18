@@ -1,0 +1,123 @@
+name: CodeCraft Multi-Board Compiler
+run-name: CodeCraft ${{ inputs.board_id }} build - ${{ inputs.request_id }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      board_id:
+        description: Board ID from config/boards.json
+        required: true
+        type: string
+      sketch:
+        description: Arduino-compatible source code
+        required: true
+        type: string
+      request_id:
+        description: Unique CodeCraft build request ID
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  compile:
+    name: Compile ${{ inputs.board_id }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Checkout board registry
+        uses: actions/checkout@v4
+
+      - name: Resolve board configuration
+        id: board
+        env:
+          BOARD_ID: ${{ inputs.board_id }}
+        run: |
+          python3 - <<'PY'
+          import json, os, sys
+          with open('config/boards.json', encoding='utf-8') as f:
+              data = json.load(f)
+          matches = [b for b in data['boards'] if b['id'] == os.environ['BOARD_ID']]
+          if len(matches) != 1:
+              print('Unknown board_id in config/boards.json', file=sys.stderr)
+              raise SystemExit(1)
+          b = matches[0]
+          with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as out:
+              for key in ('name', 'family', 'platform', 'fqbn', 'package_index'):
+                  out.write(f"{key}={b.get(key, '')}\n")
+          PY
+
+      - name: Install Arduino CLI
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.local/bin"
+          curl -fsSL https://raw.githubusercontent.com/arduino/arduino-cli/master/install.sh | BINDIR="$HOME/.local/bin" sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          "$HOME/.local/bin/arduino-cli" version
+
+      - name: Configure Arduino CLI
+        run: |
+          mkdir -p "$HOME/.arduino15"
+          "$HOME/.local/bin/arduino-cli" config init --config-dir "$HOME/.arduino15"
+
+      - name: Install selected board platform
+        env:
+          PACKAGE_INDEX: ${{ steps.board.outputs.package_index }}
+          PLATFORM: ${{ steps.board.outputs.platform }}
+        run: |
+          set -euo pipefail
+          CLI="$HOME/.local/bin/arduino-cli"
+          CONFIG="$HOME/.arduino15"
+          if [ -n "$PACKAGE_INDEX" ]; then
+            "$CLI" --config-dir "$CONFIG" core update-index --additional-urls "$PACKAGE_INDEX"
+            "$CLI" --config-dir "$CONFIG" core install "$PLATFORM" --additional-urls "$PACKAGE_INDEX"
+          else
+            "$CLI" --config-dir "$CONFIG" core update-index
+            "$CLI" --config-dir "$CONFIG" core install "$PLATFORM"
+          fi
+
+      - name: Prepare sketch
+        env:
+          SKETCH: ${{ inputs.sketch }}
+        run: |
+          set -euo pipefail
+          mkdir -p CodeCraft build
+          printf '%s' "$SKETCH" > CodeCraft/CodeCraft.ino
+          test -s CodeCraft/CodeCraft.ino
+
+      - name: Compile selected board
+        env:
+          FQBN: ${{ steps.board.outputs.fqbn }}
+        run: |
+          set -o pipefail
+          "$HOME/.local/bin/arduino-cli" --config-dir "$HOME/.arduino15" compile --fqbn "$FQBN" --output-dir build --verbose CodeCraft 2>&1 | tee build.log
+          test "$(find build -type f \( -name '*.bin' -o -name '*.hex' -o -name '*.uf2' \) | wc -l)" -gt 0
+
+      - name: Write build metadata
+        if: always()
+        env:
+          BOARD_ID: ${{ inputs.board_id }}
+          BOARD_NAME: ${{ steps.board.outputs.name }}
+          BOARD_FAMILY: ${{ steps.board.outputs.family }}
+          BOARD_FQBN: ${{ steps.board.outputs.fqbn }}
+          REQUEST_ID: ${{ inputs.request_id }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+          data = {k: os.getenv(v, '') for k, v in {'request_id':'REQUEST_ID','board_id':'BOARD_ID','board_name':'BOARD_NAME','board_family':'BOARD_FAMILY','fqbn':'BOARD_FQBN'}.items()}
+          os.makedirs('build', exist_ok=True)
+          with open('build/codecraft-build.json', 'w', encoding='utf-8') as f:
+              json.dump(data, f, indent=2)
+          PY
+
+      - name: Upload firmware and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: CodeCraft-${{ inputs.board_id }}-${{ inputs.request_id }}
+          path: |
+            build/
+            build.log
+          if-no-files-found: warn
+          retention-days: 3
